@@ -56,7 +56,7 @@ def test_fallback_per_scenario_and_note_rotation():
   rep = Report(holdings=[Holding(ticker="SBER", weight=0.6)], results=[r, r])
   calls = {"n": 0}
 
-  def fake_ask(ollama, model, rr):
+  def fake_ask(ollama, model, rr, term):
     calls["n"] += 1
     if calls["n"] == 1:
       raise RuntimeError("сбой модели")

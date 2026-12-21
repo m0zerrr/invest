@@ -19,14 +19,20 @@ MODEL = "gemma4:e4b"
 _PROMPT = """Ты объясняешь начинающему инвестору результат стресс-теста портфеля.
 Пиши просто и коротко: без канцелярита, без слов "бета", "систематический риск",
 "волатильность". Никаких советов "покупай/продавай": только статистика прошлого.
+Округляй проценты до целых чисел, без слова "около".
 
 Метрики одного кризиса (JSON):
 {metrics}
 
+В поле educational_note объясни простыми словами термин: {term}.
+
 Ответь СТРОГО одним JSON-объектом без текста до и после:
 {{"headline": "короткий заголовок итога",
   "body": "2-3 предложения: что показали цифры и почему так могло произойти",
-  "educational_note": "одно простое объяснение ключевого термина"}}"""
+  "educational_note": "одно простое объяснение термина"}}"""
+
+# термины ротируются: за один отчёт пользователь узнаёт три разных понятия
+_TERMS = ["просадку портфеля", "время восстановления", "индекс-бенчмарк и зачем с ним сравниваться"]
 
 
 def explain_report(report: Report, model: str = MODEL) -> list[dict]:
@@ -39,9 +45,9 @@ def explain_report(report: Report, model: str = MODEL) -> list[dict]:
   template_by_id = {b.get("scenario_id"): b
                     for b in template_explain(report) if b["type"] == "scenario"}
   blocks = [{"type": "intro", "text": _intro(report)}]
-  for r in report.results:
+  for i, r in enumerate(report.results):
     try:
-      parsed = _extract_json(_ask(ollama, model, r))
+      parsed = _extract_json(_ask(ollama, model, r, _TERMS[i % len(_TERMS)]))
       _validate(parsed, r)
       blocks.append({"type": "scenario", "scenario_id": r.scenario_id, **parsed})
     except Exception as e:
@@ -51,7 +57,7 @@ def explain_report(report: Report, model: str = MODEL) -> list[dict]:
   return blocks
 
 
-def _ask(ollama, model: str, r: ScenarioResult) -> str:
+def _ask(ollama, model: str, r: ScenarioResult, term: str) -> str:
   metrics = json.dumps({
     "кризис": r.title, "окно": f"{r.window_start} - {r.window_end}",
     "просадка_портфеля": r.portfolio_max_drawdown,
@@ -62,12 +68,50 @@ def _ask(ollama, model: str, r: ScenarioResult) -> str:
   }, ensure_ascii=False)
   resp = ollama.chat(
     model=model,
-    messages=[{"role": "user", "content": _PROMPT.format(metrics=metrics)}],
+    messages=[{"role": "user", "content": _PROMPT.format(metrics=metrics, term=term)}],
     format="json",            # принудительный JSON на уровне API
-    options={"temperature": 0},
-    think=False,              # без режима размышлений (быстрее и детерминированнее)
+    options={"temperature": 0},  # узкий контекст: на 6 ГБ VRAM дефолтный 4096 не влезает
+    think=False,              # без режима размышлений (быстрее и детерминированнее),
+    keep_alive="30m",
   )
-  return resp["message"]["content"]
+  # print("RAW>>", repr(resp)[:600])
+  return _content_of(resp)
+
+
+def _content_of(resp) -> str:
+  """Текст ответа модели: полный обход атрибутов и dict-дерева."""
+  for name in dir(resp):
+    if name.startswith("_"):
+      continue
+    try:
+      v = getattr(resp, name)
+    except Exception:
+      continue
+    c = getattr(v, "content", None)
+    if isinstance(c, str) and c.strip():
+      return c
+    if isinstance(v, (list, tuple)) and v:
+      c = getattr(v[-1], "content", None)
+      if isinstance(c, str) and c.strip():
+        return c
+  data = resp.model_dump() if hasattr(resp, "model_dump") else {}
+  found = []
+
+  def walk(node):
+    if isinstance(node, dict):
+      c = node.get("content")
+      if isinstance(c, str) and c.strip():
+        found.append(c)
+      for x in node.values():
+        walk(x)
+    elif isinstance(node, (list, tuple)):
+      for x in node:
+        walk(x)
+
+  walk(data)
+  if found:
+    return found[-1]
+  raise ValueError(f"форма ответа не распознана: {type(resp).__name__}")
 
 
 def _extract_json(text: str) -> dict:
@@ -90,7 +134,8 @@ def _percents(text: str) -> list[float]:
 def _validate(parsed: dict, r: ScenarioResult) -> None:
   """Guardrail: число просадки в тексте модели должно совпадать с метрикой."""
   for key in ("headline", "body", "educational_note"):
-    if key not in parsed or not isinstance(parsed[key], str) or not parsed[key].strip():
+    val = parsed.get(key)
+    if not isinstance(val, str) or not val.strip():
       raise ValueError(f"в ответе модели нет поля '{key}'")
   expected = abs(round(r.portfolio_max_drawdown * 100))   # знак не важен:
   # «просадка 30.6%» и «-30.6%» одно и то же
@@ -101,8 +146,8 @@ def _validate(parsed: dict, r: ScenarioResult) -> None:
 
 def _intro(report: Report) -> str:
   tickers = " + ".join(h.ticker for h in report.holdings)
-  return (f"Прогнал портфель {tickers} через {len(report.results)} исторических "
-          "кризиса. Смотрим, что было бы с деньгами, если бы кризис случился снова.")
+  return (f"Ваш портфель {tickers} прошёл через {len(report.results)} исторических "
+          "кризиса. Смотрим, что было бы с вашими деньгами, если бы кризис случился снова.")
 
 
 _DISCLAIMER = ("Это статистический анализ прошлого, а не инвестиционная рекомендация. "

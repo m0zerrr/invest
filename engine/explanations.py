@@ -35,8 +35,8 @@ def explain_report(report: Report) -> list[dict]:
 def _intro(report: Report) -> str:
   tickers = " + ".join(h.ticker for h in report.holdings)
   n = len(report.results)
-  return (f"Прогнал портфель {tickers} через {n} исторических кризиса. "
-          "Смотрим, что было бы с деньгами, если бы кризис случился снова.")
+  return (f"Ваш портфель {tickers} прошёл через {n} исторических кризиса. "
+          "Смотрим, что было бы с вашими деньгами, если бы кризис случился снова.")
 
 
 def _headline(r: ScenarioResult) -> str:

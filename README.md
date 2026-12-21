@@ -31,3 +31,10 @@ AI-наставник для начинающих инвесторов. Этот
 - US 60/40 AAPL/BND: three scenarios, three lessons, incl. the 2022
   bond-stock double crash. Sanity check passed (S&P -56.8% in GFC matches history).
 - Honest [skip] when holdings lack data (BND didn't exist during dot-com).
+
+### 2026-12-21 (вечер) — Local LLM layer v2
+
+- gemma4:e4b via Ollama: thinking off, temp 0, forced JSON, tolerant number
+  validation, per-scenario fallback to templates. First real LLM explanations
+  on live RU data (SBER/LKOH through 2014/2020/2022), numbers machine-verified.
+- tests/ guardrail suite: 5/5 green.
