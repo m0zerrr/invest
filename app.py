@@ -25,7 +25,7 @@ real = st.checkbox("Реальные данные (иначе синтетика
 if st.button("Прогнать стресс-тест", type="primary"):
   try:
     tickers = [t.strip().upper() for t in tickers_raw.split(",") if t.strip()]
-    weights = [float(w) for w in weights_raw.split(",")]
+    weights = [float(w) / 100 for w in weights_raw.split(",")]  # % -> доли
     if len(tickers) != len(weights):
       st.error("Количество тикеров и весов должно совпадать.")
       st.stop()
