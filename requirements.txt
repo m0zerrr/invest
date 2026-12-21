@@ -3,5 +3,6 @@ numpy
 pydantic
 PyYAML
 yfinance
-apimoex
 requests
+streamlit
+matplotlib
