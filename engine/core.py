@@ -23,12 +23,15 @@ def portfolio_series(prices: pd.DataFrame, holdings: list[Holding]) -> pd.Series
   """Взвешенная динамика портфеля (нормировка на старт = 100)."""
   total = sum(h.weight for h in holdings)
   series = sum(prices[h.ticker] * (h.weight / total) for h in holdings)
-  return series.dropna() / series.dropna().iloc[0] * 100
+  series = series.dropna()
+  if series.empty:
+    return series   # нет ни одной даты, где торговались ВСЕ бумаги портфеля
+  return series / series.iloc[0] * 100
 
 
 def run_report(holdings: list[Holding], prices: pd.DataFrame,
-               benchmarks: dict[str, pd.Series],
-               scenarios: list[dict] = SCENARIOS) -> Report:
+       benchmarks: dict[str, pd.Series],
+       scenarios: list[dict] = SCENARIOS) -> Report:
   """benchmarks: {тикер_бенчмарка: Series цен}. Пустые окна пропускаются."""
   results = []
   for s in scenarios:
@@ -36,6 +39,12 @@ def run_report(holdings: list[Holding], prices: pd.DataFrame,
     if win.empty:
       continue
     port = portfolio_series(win, holdings)
+    if port.empty:
+      # одна из бумаг не торговалась в этом окне (напр., ETF ещё не существовал) —
+      # честно пропускаем, а не молчим или не падаем
+      print(f"[skip] {s['id']}: нет данных по портфелю в окне "
+            f"({s['start']}..{s['end']})")
+      continue
     bench = benchmarks[s["benchmark"]].loc[s["start"]:s["end"]].dropna()
     if bench.empty:
       continue
