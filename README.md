@@ -38,3 +38,10 @@ AI-наставник для начинающих инвесторов. Этот
   validation, per-scenario fallback to templates. First real LLM explanations
   on live RU data (SBER/LKOH through 2014/2020/2022), numbers machine-verified.
 - tests/ guardrail suite: 5/5 green.
+
+
+
+- поздно вечером: смена модели на qwen3.5:4b (gemma4:e4b давала нестабильную
+  инициализацию flash-attn на Turing). Root cause найден по форграунд-логам:
+  краш в fattn-mma-f16 при cudaFuncSetAttribute. Урок вечера: диагностика
+  через `ollama serve` в форграунде даёт точную строку падения.
