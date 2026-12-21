@@ -14,7 +14,8 @@ import sys
 from .explanations import explain_report as template_explain
 from .models import Report, ScenarioResult
 
-MODEL = "gemma4:e4b"
+# MODEL = "gemma4:e4b"
+MODEL = "qwen3.5:4b"
 
 _PROMPT = """Ты объясняешь начинающему инвестору результат стресс-теста портфеля.
 Пиши просто и коротко: без канцелярита, без слов "бета", "систематический риск",
