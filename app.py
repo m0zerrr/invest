@@ -26,6 +26,10 @@ if st.button("Прогнать стресс-тест", type="primary"):
   try:
     tickers = [t.strip().upper() for t in tickers_raw.split(",") if t.strip()]
     weights = [float(w) / 100 for w in weights_raw.split(",")]  # % -> доли
+    total = sum(weights)
+    if abs(total - 1) > 0.005:
+      st.warning(f"Сумма весов {total * 100:.0f}%. Привожу пропорционально к 100%.")
+      weights = [w / total for w in weights]
     if len(tickers) != len(weights):
       st.error("Количество тикеров и весов должно совпадать.")
       st.stop()
