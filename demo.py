@@ -1,17 +1,33 @@
-"""Сквозной прогон: движок -> Report JSON. Этот JSON шаг 3 отдадим LLM."""
+"""Сквозной прогон: движок -> Report JSON. Этот JSON шаг 3 отдадим LLM.
+Офлайн:  python demo.py                 (синтетика, без сети)
+Онлайн:  python demo.py --real --market RU   (реальные данные: yfinance / MOEX ISS)"""
+import argparse
 import json
-import sys
 
 from engine.core import run_report
-from engine.data import load_prices
+from engine.data import get_benchmark, load_prices
 from engine.models import Holding
+from engine.scenarios import SCENARIOS
 
-REAL = "--real" in sys.argv
+DEMO = {
+    "US": (["AAPL", "BND"], [0.6, 0.4]),       # акции + облигации
+    "RU": (["SBER", "LKOH"], [0.6, 0.4]),     # банковский + нефтяной сектор
+}
 
-HOLDINGS = [Holding(ticker="TECH", weight=0.6), Holding(ticker="BOND", weight=0.4)]
+parser = argparse.ArgumentParser()
+parser.add_argument("--real", action="store_true", help="реальные данные (нужен интернет)")
+parser.add_argument("--market", choices=["US", "RU", "BOTH"], default="BOTH")
+args = parser.parse_args()
 
-prices = load_prices(["TECH", "BOND", "INDEX"], "2006-01-01", "2011-12-31", online=REAL)
-report = run_report(HOLDINGS, prices[["TECH", "BOND"]], prices["INDEX"])
-
-print(json.dumps(report.model_dump(), indent=2, default=str))
-print("\nOK: движок работает. Шаг 2 — реальные данные + Postgres-кэш. Шаг 3 — LLM поверх этого JSON.")
+for market in (["US", "RU"] if args.market == "BOTH" else [args.market]):
+    tickers, weights = DEMO[market]
+    holdings = [Holding(ticker=t, weight=w) for t, w in zip(tickers, weights)]
+    bench_ticker = get_benchmark(market)
+    prices = load_prices(tickers + [bench_ticker], "1999-01-01", "2024-12-31",
+                         market=market, online=args.real)
+    benchmarks = {bench_ticker: prices[bench_ticker]}
+    scenarios = [s for s in SCENARIOS if s["market"] == market]
+    report = run_report(holdings, prices, benchmarks, scenarios)
+    print(json.dumps(report.model_dump(), indent=2, default=str))
+    print()
+print("OK: движок работает. Шаг 3 — LLM поверх этого JSON.")
