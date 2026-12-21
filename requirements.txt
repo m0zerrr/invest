@@ -6,3 +6,4 @@ yfinance
 requests
 streamlit
 matplotlib
+ollama

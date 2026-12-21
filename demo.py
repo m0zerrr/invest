@@ -20,6 +20,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--real", action="store_true", help="реальные данные (нужен интернет)")
 parser.add_argument("--market", choices=["US", "RU", "BOTH"], default="BOTH")
 parser.add_argument("--explain", action="store_true", help="текстовые объяснения вместо JSON")
+parser.add_argument("--llm", action="store_true", help="объяснения локальной LLM (Ollama), fallback: шаблоны")
 args = parser.parse_args()
 
 for market in (["US", "RU"] if args.market == "BOTH" else [args.market]):
@@ -31,8 +32,13 @@ for market in (["US", "RU"] if args.market == "BOTH" else [args.market]):
   benchmarks = {bench_ticker: prices[bench_ticker]}
   scenarios = [s for s in SCENARIOS if s["market"] == market]
   report = run_report(holdings, prices, benchmarks, scenarios)
-  if args.explain:
-    for block in explain_report(report):
+  if args.llm:
+    from engine.llm_explainer import explain_report as llm_explain
+    blocks = llm_explain(report)
+  elif args.explain:
+    blocks = explain_report(report)
+  if args.explain or args.llm:
+    for block in blocks:
       if block["type"] == "scenario":
         print(block["headline"])
         print(block["body"])
