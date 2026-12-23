@@ -8,6 +8,13 @@ from engine.data import get_benchmark, load_prices
 from engine.explanations import explain_report
 from engine.models import Holding
 from engine.scenarios import SCENARIOS
+from engine import llm_explainer
+from engine.llm_explainer import warmup as llm_warmup
+
+import threading
+
+# прогрев Ollama в фоне: первая генерация не ждёт холодной загрузки
+threading.Thread(target=llm_warmup, daemon=True).start()
 
 st.set_page_config(page_title="CrashTest", page_icon=":chart_with_downwards_trend:", layout="centered")
 st.title("CrashTest: стресс-тест портфеля")
@@ -21,6 +28,8 @@ col1, col2 = st.columns(2)
 tickers_raw = col1.text_input("Тикеры через запятую", value=EXAMPLES[market][0])
 weights_raw = col2.text_input("Веса в % через запятую", value=EXAMPLES[market][1])
 real = st.checkbox("Реальные данные (иначе синтетика для теста)", value=True)
+use_llm = st.toggle("Объяснять нейросетью", value=True,
+                    help="Если нейросеть недоступна, подставятся шаблоны")
 
 # --- 1) ввод и расчёт: только по клику, результат живёт в session_state ---
 # (любое действие с виджетом перезапускает скрипт; st.button True лишь в прогоне
@@ -43,11 +52,16 @@ if st.button("Прогнать стресс-тест", type="primary"):
                            market=market, online=real)
     report = run_report(holdings, prices, {bench: prices[bench]},
                         [s for s in SCENARIOS if s["market"] == market])
+    if use_llm:
+      with st.spinner("Нейросеть пишет объяснения... это займёт секунд 10"):
+        blocks = llm_explainer.explain_report(report)
+    else:
+      blocks = explain_report(report)
     if not report.results:
       st.warning("Ни один сценарий не посчитался: проверь тикеры.")
       st.stop()
     st.session_state["result"] = {"report": report, "prices": prices,
-                                "bench": bench, "holdings": holdings}
+                                "bench": bench, "holdings": holdings, "blocks": blocks}
   except Exception as e:
     st.error(f"Ошибка: {e}")
 
@@ -85,7 +99,7 @@ if res:
   st.pyplot(fig)
 
   st.subheader("Что это значит")
-  for b in explain_report(report):
+  for b in res['blocks']:
     if b["type"] == "scenario":
       with st.expander(b["headline"]):
         st.write(b["body"])
