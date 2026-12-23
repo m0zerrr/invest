@@ -1,25 +1,69 @@
-"""Сценарии = данные, а не код (Принцип 2). Новое событие = строчка здесь.
-Каждый сценарий знает свой рынок и свой бенчмарк — так рынки добавляются без переписывания кода."""
-SCENARIOS = [
-  # --- US market, бенчмарк: S&P 500 ---
-  {"id": "dot_com", "title": "Dot-com crash", "market": "US",
-    "start": "2000-03-01", "end": "2002-10-31", "benchmark": "^GSPC"},
-  {"id": "gfc_2008", "title": "Financial crisis 2008", "market": "US",
-    "start": "2007-10-01", "end": "2010-03-31", "benchmark": "^GSPC"},
-  {"id": "covid_2020", "title": "COVID-19 crash and recovery", "market": "US",
-    "start": "2020-02-01", "end": "2020-08-31", "benchmark": "^GSPC"},
-  {"id": "rate_hikes_2022", "title": "Rate hikes 2022", "market": "US",
-    "start": "2022-01-01", "end": "2022-12-31", "benchmark": "^GSPC"},
+"""Сценарии = данные, а не код (Принцип 2). Новое событие = строчка в
+config/scenarios.yaml. Каждый сценарий знает свой рынок и свой бенчмарк,
+так рынки добавляются без переписывания кода.
 
-  # --- RU market, бенчмарк: индекс Мосбиржи (IMOEX) ---
-  # NB: ISS Мосбиржи отдаёт историю акций примерно с 2011 года, поэтому окно 2008
-  # на реальных данных может прийти пустым — guard в engine корректно пропустит его.
-  {"id": "gfc_2008_ru", "title": "Кризис 2008 на Мосбирже", "market": "RU",
-    "start": "2008-06-01", "end": "2009-07-31", "benchmark": "IMOEX"},
-  {"id": "ruble_2014", "title": "Обвал рубля и нефти 2014", "market": "RU",
-    "start": "2014-06-01", "end": "2015-12-31", "benchmark": "IMOEX"},
-  {"id": "covid_2020_ru", "title": "COVID-19 на Мосбирже", "market": "RU",
-    "start": "2020-02-01", "end": "2020-08-31", "benchmark": "IMOEX"},
-  {"id": "sanctions_2022", "title": "Санкционный шок февраля 2022", "market": "RU",
-    "start": "2022-02-01", "end": "2022-12-31", "benchmark": "IMOEX"},
-]
+Наружный контракт прежний: SCENARIOS это список dict с ключами
+id/title/start/end/market/benchmark. core.py и app.py не менялись.
+"""
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "scenarios.yaml"
+ALLOWED_MARKETS = ("US", "RU")
+_DATE_FMT = "%Y-%m-%d"
+
+
+class Scenario(BaseModel):
+  """Один кризисный сценарий. Даты строго ISO, наружу уходят строками."""
+
+  id: str = Field(min_length=1)
+  title: str = Field(min_length=1)
+  market: str
+  benchmark: str = Field(min_length=1)
+  start: str
+  end: str
+
+  @field_validator("start", "end", mode="before")
+  @classmethod
+  def _iso_date(cls, v) -> str:
+    # yaml парсит незакавыченные ISO-даты в date: нормализуем к строке
+    if isinstance(v, date) and not isinstance(v, datetime):
+      return v.isoformat()
+    datetime.strptime(v, _DATE_FMT)   # ValueError с понятным сообщением
+    return v
+
+  @model_validator(mode="after")
+  def _window_and_market_ok(self):
+    start = datetime.strptime(self.start, _DATE_FMT)
+    end = datetime.strptime(self.end, _DATE_FMT)
+    if end <= start:
+      raise ValueError(f"{self.id}: end должно быть позже start")
+    if self.market not in ALLOWED_MARKETS:
+      raise ValueError(f"{self.id}: market '{self.market}' не из {ALLOWED_MARKETS}")
+    return self
+
+
+@lru_cache(maxsize=1)
+def _load() -> tuple[Scenario, ...]:
+  """Читаем и валидируем конфиг один раз за процесс (Streamlit перезапускает
+  скрипт на каждый клик, читать файл каждый раз не нужно)."""
+  if not CONFIG_PATH.exists():
+    raise FileNotFoundError(f"Конфиг сценариев не найден: {CONFIG_PATH}")
+  raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
+  if not isinstance(raw, list):
+    raise ValueError(f"{CONFIG_PATH.name} должен содержать список сценариев")
+  items = tuple(Scenario.model_validate(x) for x in raw)
+  ids = [s.id for s in items]
+  dup = sorted({i for i in ids if ids.count(i) > 1})
+  if dup:
+    raise ValueError(f"Дублирующиеся id сценариев: {dup}")
+  return items
+
+
+# Импорт модуля сразу валидирует конфиг: битый yaml ломается на старте
+# с понятным сообщением, а не молчаливо пропускает сценарий в середине расчёта.
+SCENARIOS = [s.model_dump() for s in _load()]

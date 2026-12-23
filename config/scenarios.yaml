@@ -1,0 +1,70 @@
+# Сценарии кризисов CrashTest.
+# Новый кризис = новый элемент списка. Код не трогаем.
+#
+# Поля:
+#   id        уникальный ключ, латиница/цифры/подчёркивания
+#   title     заголовок для отчёта, показывается пользователю как есть
+#   market    US или RU (определяет источник данных: yfinance или MOEX ISS)
+#   benchmark тикер бенчмарка: ^GSPC для US, IMOEX для RU
+#   start     начало окна, YYYY-MM-DD
+#   end       конец окна, YYYY-MM-DD, должно быть позже start
+
+# --- US market, бенчмарк: S&P 500 (^GSPC) ---
+- id: dot_com
+  title: Dot-com crash
+  market: US
+  benchmark: ^GSPC
+  start: 2000-03-01
+  end: 2002-10-31
+
+- id: gfc_2008
+  title: Financial crisis 2008
+  market: US
+  benchmark: ^GSPC
+  start: 2007-10-01
+  end: 2010-03-31
+
+- id: covid_2020
+  title: COVID-19 crash and recovery
+  market: US
+  benchmark: ^GSPC
+  start: 2020-02-01
+  end: 2020-08-31
+
+- id: rate_hikes_2022
+  title: Rate hikes 2022
+  market: US
+  benchmark: ^GSPC
+  start: 2022-01-01
+  end: 2022-12-31
+
+# --- RU market, бенчмарк: индекс Мосбиржи (IMOEX) ---
+# NB: ISS Мосбиржи отдаёт историю акций примерно с 2011 года, поэтому окно 2008
+# на реальных данных может прийти пустым — guard в engine корректно пропустит его.
+- id: gfc_2008_ru
+  title: Кризис 2008 на Мосбирже
+  market: RU
+  benchmark: IMOEX
+  start: 2008-06-01
+  end: 2009-07-31
+
+- id: ruble_2014
+  title: Обвал рубля и нефти 2014
+  market: RU
+  benchmark: IMOEX
+  start: 2014-06-01
+  end: 2015-12-31
+
+- id: covid_2020_ru
+  title: COVID-19 на Мосбирже
+  market: RU
+  benchmark: IMOEX
+  start: 2020-02-01
+  end: 2020-08-31
+
+- id: sanctions_2022
+  title: Санкционный шок февраля 2022
+  market: RU
+  benchmark: IMOEX
+  start: 2022-02-01
+  end: 2022-12-31
